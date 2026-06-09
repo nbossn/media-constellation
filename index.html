@@ -1,0 +1,672 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Media Constellation — FIC 89-Day Dataset</title>
+<script src="https://cdn.jsdelivr.net/npm/d3@7/dist/d3.min.js"></script>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+
+  body {
+    background: #0d1117;
+    color: #e6edf3;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+    display: flex;
+    height: 100vh;
+    overflow: hidden;
+  }
+
+  /* ── Sidebar ── */
+  #sidebar {
+    width: 240px;
+    min-width: 240px;
+    background: #161b22;
+    border-right: 1px solid #30363d;
+    display: flex;
+    flex-direction: column;
+    overflow-y: auto;
+    z-index: 10;
+  }
+
+  #sidebar h1 {
+    font-size: 14px;
+    font-weight: 600;
+    color: #c9d1d9;
+    padding: 16px;
+    border-bottom: 1px solid #30363d;
+    letter-spacing: 0.04em;
+  }
+
+  #sidebar h1 span {
+    display: block;
+    font-size: 11px;
+    font-weight: 400;
+    color: #8b949e;
+    margin-top: 3px;
+    letter-spacing: 0;
+  }
+
+  .panel-section {
+    padding: 14px 16px;
+    border-bottom: 1px solid #21262d;
+  }
+
+  .panel-section h2 {
+    font-size: 11px;
+    font-weight: 600;
+    color: #8b949e;
+    text-transform: uppercase;
+    letter-spacing: 0.08em;
+    margin-bottom: 10px;
+  }
+
+  .preset-btn {
+    display: block;
+    width: 100%;
+    padding: 8px 12px;
+    background: #1f6feb22;
+    border: 1px solid #1f6feb55;
+    border-radius: 6px;
+    color: #79c0ff;
+    font-size: 13px;
+    cursor: pointer;
+    text-align: left;
+    transition: background 0.15s;
+    margin-bottom: 6px;
+  }
+  .preset-btn:hover { background: #1f6feb44; }
+  .preset-btn .preset-desc {
+    display: block;
+    font-size: 11px;
+    color: #8b949e;
+    margin-top: 2px;
+  }
+
+  .filter-row {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin-bottom: 8px;
+    cursor: pointer;
+  }
+  .filter-row input[type="checkbox"] {
+    accent-color: #58a6ff;
+    width: 14px; height: 14px;
+    cursor: pointer;
+  }
+  .filter-row label {
+    font-size: 13px;
+    color: #c9d1d9;
+    cursor: pointer;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
+  .dot-legend {
+    display: inline-block;
+    width: 10px; height: 10px;
+    border-radius: 50%;
+  }
+
+  .stat-row {
+    display: flex;
+    justify-content: space-between;
+    font-size: 12px;
+    color: #8b949e;
+    margin-bottom: 5px;
+  }
+  .stat-row strong {
+    color: #c9d1d9;
+  }
+
+  /* ── Main chart area ── */
+  #main {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+  }
+
+  #topbar {
+    height: 44px;
+    background: #161b22;
+    border-bottom: 1px solid #30363d;
+    display: flex;
+    align-items: center;
+    padding: 0 16px;
+    gap: 12px;
+    font-size: 12px;
+    color: #8b949e;
+  }
+
+  #topbar .data-badge {
+    padding: 3px 8px;
+    border-radius: 12px;
+    font-size: 11px;
+    font-weight: 600;
+  }
+  .badge-mock { background: #3d1f00; color: #e3b341; border: 1px solid #e3b341aa; }
+  .badge-real { background: #0d2f1e; color: #3fb950; border: 1px solid #3fb950aa; }
+
+  #chart-container {
+    flex: 1;
+    position: relative;
+    overflow: hidden;
+  }
+
+  #chart-container svg {
+    width: 100%;
+    height: 100%;
+  }
+
+  /* ── Axis labels ── */
+  .axis-label {
+    font-size: 11px;
+    fill: #8b949e;
+    letter-spacing: 0.06em;
+  }
+
+  .axis text { fill: #6e7681; font-size: 10px; }
+  .axis path, .axis line { stroke: #21262d; }
+  .grid line { stroke: #21262d; stroke-dasharray: 3,3; }
+
+  /* ── Quadrant labels ── */
+  .quadrant-label {
+    font-size: 11px;
+    fill: #30363d;
+    letter-spacing: 0.03em;
+  }
+
+  /* ── Story dots ── */
+  .story-dot {
+    cursor: pointer;
+    transition: opacity 0.2s;
+  }
+  .story-dot:hover { opacity: 1 !important; }
+
+  /* ── Tooltip ── */
+  #tooltip {
+    position: absolute;
+    background: #161b22;
+    border: 1px solid #30363d;
+    border-radius: 8px;
+    padding: 12px 14px;
+    font-size: 12px;
+    pointer-events: none;
+    display: none;
+    max-width: 300px;
+    z-index: 100;
+    box-shadow: 0 4px 24px #0008;
+  }
+  #tooltip .tt-headline {
+    font-size: 13px;
+    font-weight: 600;
+    color: #e6edf3;
+    margin-bottom: 8px;
+    line-height: 1.4;
+  }
+  #tooltip .tt-row {
+    display: flex;
+    justify-content: space-between;
+    gap: 16px;
+    margin-bottom: 4px;
+    color: #8b949e;
+  }
+  #tooltip .tt-row strong { color: #c9d1d9; }
+  #tooltip .tt-bilateral {
+    margin-top: 8px;
+    padding: 6px 10px;
+    background: #1f6feb22;
+    border: 1px solid #1f6feb55;
+    border-radius: 4px;
+    font-size: 11px;
+    color: #79c0ff;
+  }
+  #tooltip .tt-absent {
+    margin-top: 4px;
+    padding: 4px 8px;
+    background: #6e1a1a22;
+    border-left: 2px solid #f85149;
+    font-size: 11px;
+    color: #f85149;
+  }
+  .coverage-bar {
+    display: flex;
+    gap: 4px;
+    margin-top: 6px;
+    flex-wrap: wrap;
+  }
+  .cov-pill {
+    padding: 2px 6px;
+    border-radius: 10px;
+    font-size: 10px;
+    font-weight: 600;
+  }
+  .cov-left  { background: #1d3560; color: #79c0ff; }
+  .cov-right { background: #3d2000; color: #e3b341; }
+  .cov-center { background: #1c2b1c; color: #3fb950; }
+  .cov-absent { background: #2d1f1f; color: #f85149; }
+</style>
+</head>
+
+<body>
+
+<!-- ── Sidebar ── -->
+<div id="sidebar">
+  <h1>Media Constellation
+    <span>FIC Dataset — Arc 30</span>
+  </h1>
+
+  <div class="panel-section">
+    <h2>Presets</h2>
+    <button class="preset-btn" id="btn-iran">
+      ★ Iran 35-Hour Blackout
+      <span class="preset-desc">Strongest bilateral SBS finding</span>
+    </button>
+    <button class="preset-btn" id="btn-bilateral">
+      ★ Bilateral Events Only
+      <span class="preset-desc">Stories absent from both US partisan clusters</span>
+    </button>
+    <button class="preset-btn" id="btn-reset">
+      ↺ Show All Stories
+      <span class="preset-desc">Reset all filters</span>
+    </button>
+  </div>
+
+  <div class="panel-section">
+    <h2>Cluster Filter</h2>
+    <div class="filter-row">
+      <input type="checkbox" id="f-left" checked>
+      <label for="f-left">
+        <span class="dot-legend" style="background:#58a6ff"></span>
+        Left cluster
+      </label>
+    </div>
+    <div class="filter-row">
+      <input type="checkbox" id="f-right" checked>
+      <label for="f-right">
+        <span class="dot-legend" style="background:#e3b341"></span>
+        Right cluster
+      </label>
+    </div>
+    <div class="filter-row">
+      <input type="checkbox" id="f-center" checked>
+      <label for="f-center">
+        <span class="dot-legend" style="background:#3fb950"></span>
+        Center / international
+      </label>
+    </div>
+    <div class="filter-row">
+      <input type="checkbox" id="f-bilateral" checked>
+      <label for="f-bilateral">
+        <span style="font-size:13px">★</span>
+        Bilateral events
+      </label>
+    </div>
+  </div>
+
+  <div class="panel-section">
+    <h2>Highlight</h2>
+    <div class="filter-row">
+      <input type="checkbox" id="f-sbs">
+      <label for="f-sbs">Perfect SBS only</label>
+    </div>
+    <div class="filter-row">
+      <input type="checkbox" id="f-high-er">
+      <label for="f-high-er">High ER (&gt; 0.4)</label>
+    </div>
+    <div class="filter-row">
+      <input type="checkbox" id="f-high-ev">
+      <label for="f-high-ev">High EV (&gt; 0.4)</label>
+    </div>
+  </div>
+
+  <div class="panel-section">
+    <h2>Dataset</h2>
+    <div class="stat-row"><span>Total stories</span><strong id="stat-total">—</strong></div>
+    <div class="stat-row"><span>Visible</span><strong id="stat-visible">—</strong></div>
+    <div class="stat-row"><span>Bilateral events</span><strong id="stat-bilateral">—</strong></div>
+    <div class="stat-row"><span>Arc days</span><strong id="stat-days">—</strong></div>
+  </div>
+
+  <div class="panel-section">
+    <h2>Legend</h2>
+    <div style="font-size:11px; color:#8b949e; line-height:1.7;">
+      <div>● Circle = standard story</div>
+      <div>★ Star = bilateral event</div>
+      <div>Size = coverage depth</div>
+      <div>Opacity = relative recency</div>
+    </div>
+  </div>
+</div>
+
+<!-- ── Main ── -->
+<div id="main">
+  <div id="topbar">
+    <span id="data-badge" class="data-badge badge-mock">MOCK DATA</span>
+    <span id="topbar-info">Run <code>python media_constellation_export.py</code> then reload for real data</span>
+  </div>
+  <div id="chart-container">
+    <div id="tooltip"></div>
+  </div>
+</div>
+
+<script>
+// ─────────────────────────────────────────────────────────────────────────────
+// MOCK DATA — realistic-looking FIC Arc 30 stories across ER × EV space
+// Replace with data/constellation.json output from media_constellation_export.py
+// ─────────────────────────────────────────────────────────────────────────────
+const MOCK_DATA = {
+  meta: { total_stories: 52, total_bilateral: 8, arc_days: 89,
+          date_range: { start: "2026-01-01", end: "2026-03-31" } },
+  stories: [
+    // High ER, Low EV — Right cluster territory
+    { id:"s001", headline:"Iran launches drone strike on US military base in Iraq", date:"2026-01-14", er:0.82, ev:0.08, left_count:2, right_count:4, center_count:3, coverage_count:9, is_bilateral:false, dominant_cluster:"right", coverage_saturation:0.39 },
+    { id:"s002", headline:"Suspect arrested in brutal attack on police officer in Chicago", date:"2026-01-21", er:0.76, ev:0.04, left_count:0, right_count:5, center_count:1, coverage_count:6, is_bilateral:false, dominant_cluster:"right", coverage_saturation:0.26 },
+    { id:"s003", headline:"Border crisis: record 300,000 migrants crossed illegally in January", date:"2026-02-03", er:0.71, ev:0.11, left_count:1, right_count:5, center_count:2, coverage_count:8, is_bilateral:false, dominant_cluster:"right", coverage_saturation:0.35 },
+    { id:"s004", headline:"Biden administration covered up classified documents, new report shows", date:"2026-02-08", er:0.68, ev:0.14, left_count:0, right_count:4, center_count:1, coverage_count:5, is_bilateral:false, dominant_cluster:"right", coverage_saturation:0.22 },
+    { id:"s005", headline:"Democrats push for gun confiscation bill after mass shooting", date:"2026-01-29", er:0.65, ev:0.06, left_count:2, right_count:5, center_count:2, coverage_count:9, is_bilateral:false, dominant_cluster:"right", coverage_saturation:0.39 },
+    { id:"s006", headline:"Trump vows to end woke agenda in military on day one", date:"2026-01-08", er:0.58, ev:0.03, left_count:1, right_count:4, center_count:1, coverage_count:6, is_bilateral:false, dominant_cluster:"right", coverage_saturation:0.26 },
+    { id:"s007", headline:"Inflation crisis: Americans spending 40% more on groceries than 2021", date:"2026-02-17", er:0.52, ev:0.09, left_count:1, right_count:4, center_count:2, coverage_count:7, is_bilateral:false, dominant_cluster:"right", coverage_saturation:0.30 },
+    { id:"s008", headline:"Crime wave hits major Democrat-run cities: murders up 18%", date:"2026-03-02", er:0.61, ev:0.05, left_count:0, right_count:5, center_count:2, coverage_count:7, is_bilateral:false, dominant_cluster:"right", coverage_saturation:0.30 },
+    // High EV, Low ER — Left cluster territory
+    { id:"s009", headline:"Senate committee hears testimony on climate funding oversight", date:"2026-01-18", er:0.06, ev:0.71, left_count:4, right_count:0, center_count:3, coverage_count:7, is_bilateral:false, dominant_cluster:"left", coverage_saturation:0.30 },
+    { id:"s010", headline:"Supreme Court ruling on voting rights sets historic precedent", date:"2026-02-11", er:0.14, ev:0.68, left_count:5, right_count:0, center_count:2, coverage_count:7, is_bilateral:false, dominant_cluster:"left", coverage_saturation:0.30 },
+    { id:"s011", headline:"Federal judge blocks new immigration enforcement regulation", date:"2026-01-31", er:0.12, ev:0.65, left_count:4, right_count:1, center_count:2, coverage_count:7, is_bilateral:false, dominant_cluster:"left", coverage_saturation:0.30 },
+    { id:"s012", headline:"Study reveals systemic racial bias in federal housing lending data", date:"2026-02-22", er:0.08, ev:0.72, left_count:5, right_count:0, center_count:2, coverage_count:7, is_bilateral:false, dominant_cluster:"left", coverage_saturation:0.30 },
+    { id:"s013", headline:"FOIA documents reveal EPA suppressed climate research findings", date:"2026-03-07", er:0.11, ev:0.69, left_count:4, right_count:0, center_count:2, coverage_count:6, is_bilateral:false, dominant_cluster:"left", coverage_saturation:0.26 },
+    { id:"s014", headline:"Congressional investigation into Pentagon budget accounting errors", date:"2026-02-28", er:0.09, ev:0.63, left_count:4, right_count:0, center_count:3, coverage_count:7, is_bilateral:false, dominant_cluster:"left", coverage_saturation:0.30 },
+    { id:"s015", headline:"World Bank report: global inequality reaches 40-year high", date:"2026-01-25", er:0.07, ev:0.58, left_count:3, right_count:0, center_count:4, coverage_count:7, is_bilateral:false, dominant_cluster:"left", coverage_saturation:0.30 },
+    { id:"s016", headline:"UN Human Rights Committee releases findings on detention practices", date:"2026-03-14", er:0.13, ev:0.61, left_count:3, right_count:0, center_count:4, coverage_count:7, is_bilateral:false, dominant_cluster:"left", coverage_saturation:0.30 },
+    // Center-covered, both clusters present
+    { id:"s017", headline:"US economy adds 180,000 jobs in January, unemployment steady at 3.7%", date:"2026-02-07", er:0.22, ev:0.31, left_count:3, right_count:3, center_count:4, coverage_count:10, is_bilateral:false, dominant_cluster:"bilateral", coverage_saturation:0.43 },
+    { id:"s018", headline:"President signs bipartisan infrastructure bill into law", date:"2026-01-22", er:0.18, ev:0.42, left_count:3, right_count:2, center_count:4, coverage_count:9, is_bilateral:false, dominant_cluster:"bilateral", coverage_saturation:0.39 },
+    { id:"s019", headline:"NATO defense ministers meet in Brussels for emergency session", date:"2026-02-15", er:0.29, ev:0.38, left_count:2, right_count:3, center_count:5, coverage_count:10, is_bilateral:false, dominant_cluster:"bilateral", coverage_saturation:0.43 },
+    { id:"s020", headline:"Federal Reserve holds rates steady, signals possible cut in Q3", date:"2026-01-30", er:0.12, ev:0.35, left_count:3, right_count:2, center_count:4, coverage_count:9, is_bilateral:false, dominant_cluster:"bilateral", coverage_saturation:0.39 },
+    { id:"s021", headline:"President delivers State of the Union address to Congress", date:"2026-02-04", er:0.31, ev:0.28, left_count:4, right_count:4, center_count:5, coverage_count:13, is_bilateral:false, dominant_cluster:"bilateral", coverage_saturation:0.57 },
+    // ★ BILATERAL EVENTS — High EV, absent from both US partisan clusters
+    { id:"s022", headline:"Iran nuclear talks collapse: EU mediator confirms no deal reached", date:"2026-01-15", er:0.19, ev:0.74, left_count:0, right_count:0, center_count:6, coverage_count:6, is_bilateral:true, dominant_cluster:"center_only", coverage_saturation:0.26 },
+    { id:"s023", headline:"82 miners killed in China coal mine explosion, rescue operation underway", date:"2026-02-20", er:0.38, ev:0.45, left_count:0, right_count:0, center_count:4, coverage_count:4, is_bilateral:true, dominant_cluster:"center_only", coverage_saturation:0.17 },
+    { id:"s024", headline:"WHO declares mpox health emergency in three African nations", date:"2026-03-01", er:0.31, ev:0.58, left_count:0, right_count:0, center_count:5, coverage_count:5, is_bilateral:true, dominant_cluster:"center_only", coverage_saturation:0.22 },
+    { id:"s025", headline:"Romanian government falls after no-confidence vote over NATO contract scandal", date:"2026-01-28", er:0.22, ev:0.61, left_count:0, right_count:0, center_count:5, coverage_count:5, is_bilateral:true, dominant_cluster:"center_only", coverage_saturation:0.22 },
+    { id:"s026", headline:"Ethiopia and Somalia sign landmark border peace agreement", date:"2026-02-12", er:0.09, ev:0.52, left_count:0, right_count:0, center_count:4, coverage_count:4, is_bilateral:true, dominant_cluster:"center_only", coverage_saturation:0.17 },
+    { id:"s027", headline:"EU passes sweeping AI liability directive, first such law globally", date:"2026-03-10", er:0.07, ev:0.68, left_count:0, right_count:0, center_count:6, coverage_count:6, is_bilateral:true, dominant_cluster:"center_only", coverage_saturation:0.26 },
+    { id:"s028", headline:"Pacific island nations sign climate adaptation fund framework at COP", date:"2026-01-20", er:0.05, ev:0.63, left_count:0, right_count:0, center_count:5, coverage_count:5, is_bilateral:true, dominant_cluster:"center_only", coverage_saturation:0.22 },
+    // The Iran 35-hour story — this is the anchor story, positioned for the preset
+    { id:"iran-main", headline:"Iran nuclear deal signed in Vienna — regional implementation timeline announced", date:"2026-01-15", er:0.21, ev:0.81, left_count:0, right_count:0, center_count:7, coverage_count:7, is_bilateral:true, dominant_cluster:"center_only", coverage_saturation:0.30, is_iran:true },
+    // Routine / soft news — both clusters skip
+    { id:"s030", headline:"Taylor Swift breaks streaming record with new album release", date:"2026-02-01", er:0.09, ev:0.02, left_count:0, right_count:0, center_count:2, coverage_count:2, is_bilateral:true, dominant_cluster:"center_only", coverage_saturation:0.09 },
+    { id:"s031", headline:"Super Bowl LVIII draws record 130 million viewers", date:"2026-02-10", er:0.12, ev:0.03, left_count:1, right_count:2, center_count:3, coverage_count:6, is_bilateral:false, dominant_cluster:"bilateral", coverage_saturation:0.26 },
+    // Mixed mid-range stories
+    { id:"s032", headline:"Pentagon inspector general report finds $2.1B in accounting errors", date:"2026-02-26", er:0.18, ev:0.51, left_count:3, right_count:1, center_count:3, coverage_count:7, is_bilateral:false, dominant_cluster:"left", coverage_saturation:0.30 },
+    { id:"s033", headline:"Russia launches largest missile barrage on Kyiv infrastructure", date:"2026-01-17", er:0.62, ev:0.21, left_count:3, right_count:3, center_count:5, coverage_count:11, is_bilateral:false, dominant_cluster:"bilateral", coverage_saturation:0.48 },
+    { id:"s034", headline:"Fentanyl seizures at southern border up 40% year over year", date:"2026-03-05", er:0.55, ev:0.19, left_count:1, right_count:4, center_count:2, coverage_count:7, is_bilateral:false, dominant_cluster:"right", coverage_saturation:0.30 },
+    { id:"s035", headline:"Senate passes FISA reauthorization after weeks of debate", date:"2026-02-19", er:0.16, ev:0.44, left_count:4, right_count:1, center_count:3, coverage_count:8, is_bilateral:false, dominant_cluster:"left", coverage_saturation:0.35 },
+    { id:"s036", headline:"SpaceX launches Starship on fifth test flight, lands successfully", date:"2026-01-11", er:0.13, ev:0.16, left_count:2, right_count:2, center_count:4, coverage_count:8, is_bilateral:false, dominant_cluster:"bilateral", coverage_saturation:0.35 },
+    { id:"s037", headline:"WHO warns of Ebola resurgence in DRC, urges increased surveillance", date:"2026-02-24", er:0.41, ev:0.52, left_count:0, right_count:0, center_count:5, coverage_count:5, is_bilateral:true, dominant_cluster:"center_only", coverage_saturation:0.22 },
+    { id:"s038", headline:"Trump administration announces tariffs on all Chinese goods", date:"2026-01-06", er:0.44, ev:0.18, left_count:3, right_count:4, center_count:5, coverage_count:12, is_bilateral:false, dominant_cluster:"bilateral", coverage_saturation:0.52 },
+    { id:"s039", headline:"House committee launches investigation into FBI surveillance program", date:"2026-03-16", er:0.38, ev:0.49, left_count:3, right_count:2, center_count:3, coverage_count:8, is_bilateral:false, dominant_cluster:"bilateral", coverage_saturation:0.35 },
+    { id:"s040", headline:"DOJ indicts former Treasury official on corruption charges", date:"2026-02-06", er:0.52, ev:0.44, left_count:4, right_count:2, center_count:2, coverage_count:8, is_bilateral:false, dominant_cluster:"left", coverage_saturation:0.35 },
+  ]
+};
+
+// ─────────────────────────────────────────────────────────────────────────────
+// CHART
+// ─────────────────────────────────────────────────────────────────────────────
+
+let allStories = [];
+let filteredStories = [];
+let iranPresetActive = false;
+
+const CLUSTER_COLOR = {
+  "right":       "#e3b341",
+  "left":        "#58a6ff",
+  "center_only": "#3fb950",
+  "bilateral":   "#bc8cff",
+};
+
+function getColor(d) {
+  if (d.is_bilateral) return "#bc8cff";
+  return CLUSTER_COLOR[d.dominant_cluster] || "#8b949e";
+}
+
+function starPath(x, y, r5, r3, n=5) {
+  let path = "";
+  for (let i = 0; i < n * 2; i++) {
+    const angle = (Math.PI / n) * i - Math.PI / 2;
+    const r = i % 2 === 0 ? r5 : r3;
+    const px = x + r * Math.cos(angle);
+    const py = y + r * Math.sin(angle);
+    path += (i === 0 ? "M" : "L") + px + "," + py;
+  }
+  return path + "Z";
+}
+
+function initChart(data) {
+  allStories = data.stories;
+  filteredStories = [...allStories];
+
+  // Stats
+  document.getElementById("stat-total").textContent = data.meta.total_stories.toLocaleString();
+  document.getElementById("stat-bilateral").textContent = data.meta.total_bilateral;
+  document.getElementById("stat-days").textContent = data.meta.arc_days;
+  document.getElementById("stat-visible").textContent = allStories.length.toLocaleString();
+
+  const container = document.getElementById("chart-container");
+  const W = container.clientWidth;
+  const H = container.clientHeight;
+  const margin = { top: 40, right: 40, bottom: 56, left: 60 };
+  const width  = W - margin.left - margin.right;
+  const height = H - margin.top  - margin.bottom;
+
+  const svg = d3.select("#chart-container").append("svg")
+    .attr("width", W).attr("height", H);
+
+  const g = svg.append("g")
+    .attr("transform", `translate(${margin.left},${margin.top})`);
+
+  const xScale = d3.scaleLinear().domain([0, 1]).range([0, width]);
+  const yScale = d3.scaleLinear().domain([0, 1]).range([height, 0]);
+  const sizeScale = d3.scaleSqrt().domain([0, 1]).range([3, 12]);
+
+  // ── Quadrant labels ──
+  const qLabels = [
+    { x: 0.25, y: 0.15, text: "Routine / Soft News" },
+    { x: 0.75, y: 0.15, text: "Culture War / Outrage" },
+    { x: 0.25, y: 0.85, text: "Process / Precedent" },
+    { x: 0.75, y: 0.85, text: "FIC Hot Zone" },
+  ];
+  qLabels.forEach(q => {
+    g.append("text")
+      .attr("class", "quadrant-label")
+      .attr("x", xScale(q.x)).attr("y", yScale(q.y))
+      .attr("text-anchor", "middle")
+      .text(q.text);
+  });
+
+  // ── Center crosshair ──
+  g.append("line").attr("class", "grid")
+    .attr("x1", xScale(0.5)).attr("x2", xScale(0.5))
+    .attr("y1", 0).attr("y2", height)
+    .style("stroke", "#30363d").style("stroke-dasharray", "4,4");
+  g.append("line").attr("class", "grid")
+    .attr("x1", 0).attr("x2", width)
+    .attr("y1", yScale(0.5)).attr("y2", yScale(0.5))
+    .style("stroke", "#30363d").style("stroke-dasharray", "4,4");
+
+  // ── Axes ──
+  const xAxis = d3.axisBottom(xScale).ticks(5).tickFormat(d3.format(".1f"));
+  const yAxis = d3.axisLeft(yScale).ticks(5).tickFormat(d3.format(".1f"));
+
+  g.append("g").attr("class", "axis")
+    .attr("transform", `translate(0,${height})`).call(xAxis);
+  g.append("g").attr("class", "axis").call(yAxis);
+
+  // Axis labels
+  g.append("text").attr("class", "axis-label")
+    .attr("x", width / 2).attr("y", height + 44)
+    .attr("text-anchor", "middle").text("EMOTIONAL RESONANCE  (ER)");
+
+  g.append("text").attr("class", "axis-label")
+    .attr("transform", "rotate(-90)")
+    .attr("x", -height / 2).attr("y", -46)
+    .attr("text-anchor", "middle").text("EPISTEMIC VALUE  (EV)");
+
+  // ── Date-based opacity ──
+  const allDates = allStories.map(d => d.date).filter(Boolean).sort();
+  const dateMin = allDates[0] || "2026-01-01";
+  const dateMax = allDates[allDates.length - 1] || "2026-03-31";
+  const tMin = new Date(dateMin).getTime();
+  const tMax = new Date(dateMax).getTime();
+  const opacityScale = d => {
+    const t = new Date(d.date || dateMax).getTime();
+    return 0.35 + 0.65 * ((t - tMin) / (tMax - tMin || 1));
+  };
+
+  // ── Dots layer ──
+  const dotsG = g.append("g").attr("id", "dots-g");
+
+  const tooltip = document.getElementById("tooltip");
+
+  function renderDots(stories) {
+    dotsG.selectAll(".story-dot").remove();
+
+    dotsG.selectAll(".story-dot")
+      .data(stories, d => d.id)
+      .join("path")
+        .attr("class", "story-dot")
+        .attr("d", d => {
+          const cx = xScale(d.er);
+          const cy = yScale(d.ev);
+          const r = sizeScale(d.coverage_saturation);
+          if (d.is_bilateral) return starPath(cx, cy, r * 1.4, r * 0.6);
+          return `M${cx},${cy - r} A${r},${r} 0 1,1 ${cx - 0.001},${cy - r} Z`;
+        })
+        .attr("fill", d => getColor(d))
+        .attr("opacity", d => opacityScale(d))
+        .on("mousemove", (event, d) => {
+          const leftC = d.left_count > 0 ? `<span class="cov-pill cov-left">L×${d.left_count}</span>` : `<span class="cov-pill cov-absent">L: absent</span>`;
+          const rightC = d.right_count > 0 ? `<span class="cov-pill cov-right">R×${d.right_count}</span>` : `<span class="cov-pill cov-absent">R: absent</span>`;
+          const centerC = d.center_count > 0 ? `<span class="cov-pill cov-center">C×${d.center_count}</span>` : "";
+          const bilateral = d.is_bilateral ? `<div class="tt-bilateral">★ Bilateral blind spot — absent from both US partisan clusters</div>` : "";
+          const absenceNote = d.is_iran ? `<div class="tt-absent">⚑ Iran anchor story — 35h blackout in right-cluster coverage</div>` : "";
+
+          tooltip.innerHTML = `
+            <div class="tt-headline">${d.headline}</div>
+            <div class="tt-row"><span>Date</span><strong>${d.date || "—"}</strong></div>
+            <div class="tt-row"><span>ER score</span><strong>${d.er.toFixed(3)}</strong></div>
+            <div class="tt-row"><span>EV score</span><strong>${d.ev.toFixed(3)}</strong></div>
+            <div class="tt-row"><span>Coverage</span><strong>${d.coverage_count} sources</strong></div>
+            <div class="coverage-bar">${leftC}${rightC}${centerC}</div>
+            ${bilateral}${absenceNote}`;
+
+          const rect = container.getBoundingClientRect();
+          let tx = event.clientX - rect.left + 14;
+          let ty = event.clientY - rect.top + 14;
+          if (tx + 310 > W) tx = event.clientX - rect.left - 320;
+          tooltip.style.left = tx + "px";
+          tooltip.style.top  = ty + "px";
+          tooltip.style.display = "block";
+        })
+        .on("mouseleave", () => { tooltip.style.display = "none"; });
+
+    document.getElementById("stat-visible").textContent = stories.length.toLocaleString();
+  }
+
+  renderDots(filteredStories);
+
+  // ── Filters ──
+  function applyFilters() {
+    const fLeft  = document.getElementById("f-left").checked;
+    const fRight = document.getElementById("f-right").checked;
+    const fCenter = document.getElementById("f-center").checked;
+    const fBilateral = document.getElementById("f-bilateral").checked;
+    const fSbs   = document.getElementById("f-sbs").checked;
+    const fHighEr = document.getElementById("f-high-er").checked;
+    const fHighEv = document.getElementById("f-high-ev").checked;
+
+    filteredStories = allStories.filter(d => {
+      if (d.is_bilateral && !fBilateral) return false;
+      if (!d.is_bilateral) {
+        const cl = d.dominant_cluster;
+        if (cl === "left" && !fLeft) return false;
+        if (cl === "right" && !fRight) return false;
+        if ((cl === "center_only" || cl === "bilateral") && !fCenter) return false;
+      }
+      if (fSbs && !d.is_bilateral) return false;
+      if (fHighEr && d.er <= 0.4) return false;
+      if (fHighEv && d.ev <= 0.4) return false;
+      return true;
+    });
+
+    renderDots(filteredStories);
+  }
+
+  ["f-left","f-right","f-center","f-bilateral","f-sbs","f-high-er","f-high-ev"].forEach(id => {
+    document.getElementById(id).addEventListener("change", applyFilters);
+  });
+
+  // ── Presets ──
+  document.getElementById("btn-iran").addEventListener("click", () => {
+    // Reset checkboxes, then show only bilateral + center stories
+    ["f-left","f-right","f-center","f-bilateral","f-sbs","f-high-er","f-high-ev"].forEach(id => {
+      document.getElementById(id).checked = id === "f-bilateral" || id === "f-center";
+    });
+    // Find and highlight Iran story
+    filteredStories = allStories.filter(d => d.is_bilateral || d.id === "iran-main");
+    renderDots(filteredStories);
+
+    // Pulse the Iran dot
+    dotsG.selectAll(".story-dot").filter(d => d.is_iran || d.id === "iran-main")
+      .transition().duration(400)
+      .attr("opacity", 1)
+      .transition().duration(400)
+      .attr("opacity", 0.4)
+      .transition().duration(400)
+      .attr("opacity", 1);
+  });
+
+  document.getElementById("btn-bilateral").addEventListener("click", () => {
+    ["f-left","f-right","f-center"].forEach(id => { document.getElementById(id).checked = false; });
+    document.getElementById("f-bilateral").checked = true;
+    document.getElementById("f-sbs").checked = false;
+    document.getElementById("f-high-er").checked = false;
+    document.getElementById("f-high-ev").checked = false;
+    applyFilters();
+  });
+
+  document.getElementById("btn-reset").addEventListener("click", () => {
+    ["f-left","f-right","f-center","f-bilateral"].forEach(id => {
+      document.getElementById(id).checked = true;
+    });
+    ["f-sbs","f-high-er","f-high-ev"].forEach(id => {
+      document.getElementById(id).checked = false;
+    });
+    applyFilters();
+  });
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// DATA LOADING — try real data first, fall back to mock
+// ─────────────────────────────────────────────────────────────────────────────
+
+async function loadData() {
+  try {
+    const resp = await fetch("data/constellation.json");
+    if (!resp.ok) throw new Error("not found");
+    const data = await resp.json();
+    document.getElementById("data-badge").className = "data-badge badge-real";
+    document.getElementById("data-badge").textContent = "REAL DATA";
+    document.getElementById("topbar-info").textContent =
+      `Arc 30 — ${data.meta.arc_days} days — exported ${data.meta.exported_at?.slice(0,10) || ""}`;
+    return data;
+  } catch (_) {
+    return MOCK_DATA;
+  }
+}
+
+loadData().then(data => initChart(data));
+</script>
+</body>
+</html>
